@@ -67,15 +67,21 @@ export const Popup = () => {
 			return;
 		}
 
-		// Send message to background script and close immediately
+		// Set loading state locally
+		setIsLoading(true);
+
+		// Send message to background script (works whether popup is open or closed)
 		chrome.runtime.sendMessage({
 			action: 'getAnswer',
 			text: text,
 			imageBase64: imageBase64,
 		});
 
-		// Close the popup immediately
-		window.close();
+		// Clear the editor and images after sending
+		if (editorRef.current) {
+			editorRef.current.innerText = '';
+		}
+		setImages([]);
 	};
 
 	const toggleDarkMode = () => {
