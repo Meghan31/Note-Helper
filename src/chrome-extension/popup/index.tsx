@@ -1,12 +1,42 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './popup.scss';
 
 export const Popup = () => {
 	const [images, setImages] = useState<string[]>([]);
 	const [darkMode, setDarkMode] = useState(false);
+	const [answer, setAnswer] = useState('Temporary text');
+	const [isLoading, setIsLoading] = useState(false);
 	const editorRef = useRef<HTMLDivElement>(null);
 	const faker = 'Notes are saved in cloud';
-	let answer = 'Temporary text';
+
+	// Load saved answer and loading state from chrome storage on mount
+	useEffect(() => {
+		chrome.storage.local.get(['savedAnswer', 'isLoading'], (result) => {
+			if (result.savedAnswer) {
+				setAnswer(result.savedAnswer);
+			}
+			if (result.isLoading) {
+				setIsLoading(result.isLoading);
+			}
+		});
+
+		// Listen for storage changes to update answer in real-time
+		const storageListener = (changes: {
+			[key: string]: chrome.storage.StorageChange;
+		}) => {
+			if (changes.savedAnswer) {
+				setAnswer(changes.savedAnswer.newValue);
+			}
+			if (changes.isLoading) {
+				setIsLoading(changes.isLoading.newValue);
+			}
+		};
+
+		chrome.storage.onChanged.addListener(storageListener);
+		return () => {
+			chrome.storage.onChanged.removeListener(storageListener);
+		};
+	}, []);
 
 	const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
 		const clipboardData = e.clipboardData;
@@ -30,11 +60,21 @@ export const Popup = () => {
 	};
 
 	const handleAdd = () => {
-		// Add note logic here
-		if (editorRef.current) {
-			editorRef.current.innerText = '';
+		const text = editorRef.current?.innerText || '';
+		const imageBase64 = images.length > 0 ? images[0] : undefined;
+
+		if (!text && !imageBase64) {
+			return;
 		}
-		setImages([]);
+
+		// Send message to background script and close immediately
+		chrome.runtime.sendMessage({
+			action: 'getAnswer',
+			text: text,
+			imageBase64: imageBase64,
+		});
+
+		// Close the popup immediately
 		window.close();
 	};
 
@@ -55,7 +95,9 @@ export const Popup = () => {
 					onPaste={handlePaste}
 					data-placeholder=" "
 				/>
-				<button className="add-btn" onClick={handleAdd}></button>
+				<button className="add-btn" onClick={handleAdd} disabled={isLoading}>
+					{isLoading ? '...' : ''}
+				</button>
 			</div>
 			{images.length > 0 && (
 				<span className="image-indicator">image pasted</span>
